@@ -1,41 +1,64 @@
-import path from 'path'
-import { createRequire } from 'module'
-import { fileURLToPath } from 'url'
-import { defineConfig, loadEnv } from '@rsbuild/core'
-import { pluginReact } from '@rsbuild/plugin-react'
+import fs from 'fs';
+import path from 'path';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+import { defineConfig, loadEnv } from '@rsbuild/core';
+import { pluginReact } from '@rsbuild/plugin-react';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const require = createRequire(import.meta.url)
-const semiUiDir = path.resolve(
-  path.dirname(require.resolve('@douyinfe/semi-ui')),
-  '../..',
-)
-const semiDateFnsDir = path.resolve(
-  semiUiDir,
-  '../semi-foundation/node_modules/date-fns',
-)
-const vchartDir = path.dirname(require.resolve('@visactor/vchart'))
-const vchartVisactorDepsDir = path.resolve(
-  vchartDir,
-  '../node_modules/@visactor',
-)
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+const resolvePackageDir = (packageName: string) => {
+  const entry = require.resolve(packageName);
+  let currentDir = path.dirname(entry);
+
+  while (!fs.existsSync(path.join(currentDir, 'package.json'))) {
+    const parentDir = path.dirname(currentDir);
+    if (parentDir === currentDir) {
+      return path.dirname(entry);
+    }
+    currentDir = parentDir;
+  }
+
+  return currentDir;
+};
+const resolvePackageDependencyDir = (
+  packageName: string,
+  dependencyName: string,
+) => {
+  const dependencyDir = path.join(
+    resolvePackageDir(packageName),
+    'node_modules',
+    dependencyName,
+  );
+
+  if (fs.existsSync(path.join(dependencyDir, 'package.json'))) {
+    return dependencyDir;
+  }
+
+  return resolvePackageDir(dependencyName);
+};
+const semiUiDir = resolvePackageDir('@douyinfe/semi-ui');
+const dateFnsDir = resolvePackageDependencyDir(
+  '@douyinfe/semi-foundation',
+  'date-fns',
+);
+const visactorDir = (packageName: string) =>
+  resolvePackageDependencyDir('@visactor/vchart', `@visactor/${packageName}`);
 
 export default defineConfig(({ envMode }) => {
-  const env = loadEnv({ mode: envMode, prefixes: ['VITE_'] })
+  const env = loadEnv({ mode: envMode, prefixes: ['VITE_'] });
   const clientServerUrl =
     process.env.VITE_REACT_APP_SERVER_URL ||
     env.rawPublicVars.VITE_REACT_APP_SERVER_URL ||
-    ''
-  const proxyServerUrl =
-    clientServerUrl ||
-    'http://localhost:3000'
-  const isProd = envMode === 'production'
+    '';
+  const proxyServerUrl = clientServerUrl || 'http://localhost:3000';
+  const isProd = envMode === 'production';
   const devProxy = Object.fromEntries(
     (['/api', '/mj', '/pg'] as const).map((key) => [
       key,
       { target: proxyServerUrl, changeOrigin: true },
     ]),
-  ) as Record<string, { target: string; changeOrigin: boolean }>
+  ) as Record<string, { target: string; changeOrigin: boolean }>;
 
   return {
     plugins: [pluginReact()],
@@ -44,34 +67,21 @@ export default defineConfig(({ envMode }) => {
         index: './src/index.jsx',
       },
       define: {
-        'import.meta.env.VITE_REACT_APP_SERVER_URL': JSON.stringify(
-          clientServerUrl,
-        ),
+        'import.meta.env.VITE_REACT_APP_SERVER_URL':
+          JSON.stringify(clientServerUrl),
       },
     },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
-        'date-fns': semiDateFnsDir,
-        '@visactor/vdataset': path.resolve(vchartVisactorDepsDir, 'vdataset'),
-        '@visactor/vrender-components': path.resolve(
-          vchartVisactorDepsDir,
-          'vrender-components',
-        ),
-        '@visactor/vrender-core': path.resolve(
-          vchartVisactorDepsDir,
-          'vrender-core',
-        ),
-        '@visactor/vrender-kits': path.resolve(
-          vchartVisactorDepsDir,
-          'vrender-kits',
-        ),
-        '@visactor/vscale': path.resolve(vchartVisactorDepsDir, 'vscale'),
-        '@visactor/vutils': path.resolve(vchartVisactorDepsDir, 'vutils'),
-        '@visactor/vutils-extension': path.resolve(
-          vchartVisactorDepsDir,
-          'vutils-extension',
-        ),
+        'date-fns': dateFnsDir,
+        '@visactor/vdataset': visactorDir('vdataset'),
+        '@visactor/vrender-components': visactorDir('vrender-components'),
+        '@visactor/vrender-core': visactorDir('vrender-core'),
+        '@visactor/vrender-kits': visactorDir('vrender-kits'),
+        '@visactor/vscale': visactorDir('vscale'),
+        '@visactor/vutils': visactorDir('vutils'),
+        '@visactor/vutils-extension': visactorDir('vutils-extension'),
         '@douyinfe/semi-ui/dist/css/semi.css': path.resolve(
           semiUiDir,
           'dist/css/semi.css',
@@ -131,5 +141,5 @@ export default defineConfig(({ envMode }) => {
         },
       },
     },
-  }
-})
+  };
+});
